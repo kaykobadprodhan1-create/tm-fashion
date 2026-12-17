@@ -1,0 +1,30 @@
+-- T&M Fashion starter schema for Supabase (PostgreSQL)
+create extension if not exists pgcrypto;
+create type public.order_status as enum ('Pending','Confirmed','Processing','Shipped','Delivered','Cancelled');
+create type public.sales_channel as enum ('Online','Offline');
+create table public.profiles (id uuid primary key references auth.users(id) on delete cascade, full_name text, role text not null default 'staff' check (role in ('super_admin','manager','sales_staff','order_manager')), created_at timestamptz default now());
+create table public.categories (id uuid primary key default gen_random_uuid(), name text unique not null, active boolean default true, created_at timestamptz default now());
+create table public.products (id uuid primary key default gen_random_uuid(), sku text unique not null, name text not null, description text, category_id uuid references public.categories(id), price numeric(12,2) not null check(price>=0), compare_at numeric(12,2) default 0, image_url text, active boolean default true, created_at timestamptz default now(), updated_at timestamptz default now());
+create table public.product_variants (id uuid primary key default gen_random_uuid(), product_id uuid not null references public.products(id) on delete cascade, size text not null, color text not null, sku text unique, unique(product_id,size,color));
+create table public.inventory (variant_id uuid primary key references public.product_variants(id) on delete cascade, quantity integer not null default 0 check(quantity>=0), updated_at timestamptz default now());
+create table public.customers (id uuid primary key default gen_random_uuid(), name text not null, phone text not null unique, email text, created_at timestamptz default now());
+create table public.orders (id uuid primary key default gen_random_uuid(), order_number text unique not null, customer_id uuid references public.customers(id), address text, district text, channel public.sales_channel not null default 'Online', status public.order_status not null default 'Pending', payment_method text, subtotal numeric(12,2) not null default 0, delivery_fee numeric(12,2) not null default 0, total numeric(12,2) not null default 0, notes text, created_by uuid references public.profiles(id), created_at timestamptz default now());
+create table public.order_items (id uuid primary key default gen_random_uuid(), order_id uuid not null references public.orders(id) on delete cascade, variant_id uuid references public.product_variants(id), product_name text not null, size text, color text, quantity integer not null check(quantity>0), unit_price numeric(12,2) not null check(unit_price>=0));
+create table public.stock_movements (id uuid primary key default gen_random_uuid(), variant_id uuid not null references public.product_variants(id), order_id uuid references public.orders(id), movement_type text not null check(movement_type in ('stock_in','stock_out','adjustment','sale','return')), quantity_change integer not null, note text, created_by uuid references public.profiles(id), created_at timestamptz default now());
+create table public.payments (id uuid primary key default gen_random_uuid(), order_id uuid not null references public.orders(id) on delete cascade, method text not null, amount numeric(12,2) not null, status text not null default 'unpaid', transaction_ref text, created_at timestamptz default now());
+create table public.activity_logs (id uuid primary key default gen_random_uuid(), actor_id uuid references public.profiles(id), action text not null, entity_type text, entity_id text, details jsonb default '{}'::jsonb, created_at timestamptz default now());
+create index orders_created_at_idx on public.orders(created_at desc);
+create index orders_phone_idx on public.customers(phone);
+create index stock_movements_variant_idx on public.stock_movements(variant_id,created_at desc);
+-- Enable RLS. Add role-checked policies before production launch; never expose service_role keys in the browser.
+alter table public.profiles enable row level security;
+alter table public.categories enable row level security;
+alter table public.products enable row level security;
+alter table public.product_variants enable row level security;
+alter table public.inventory enable row level security;
+alter table public.customers enable row level security;
+alter table public.orders enable row level security;
+alter table public.order_items enable row level security;
+alter table public.stock_movements enable row level security;
+alter table public.payments enable row level security;
+alter table public.activity_logs enable row level security;
